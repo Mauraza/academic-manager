@@ -1,0 +1,162 @@
+{{define "layout"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="htmx-config" content='{"allowEval":false,"includeIndicatorStyles":false,"allowScriptTags":false,"historyRestoreAsHxRequest":false}'>
+  <title>{{.Title}} | University Talks</title>
+  <link rel="preload" href="/static/SUSE-variable.ttf" as="font" type="font/ttf" crossorigin>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/htmx.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <a class="skip" href="#content">Skip to content</a>
+  <header class="site-header">
+    <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">UT</span><span>University Talks<small>Ideas worth coming together for</small></span></a>
+    <nav aria-label="Main navigation">
+      <a href="/">Calendar</a><a href="/talks">Upcoming</a>
+      {{if .User}}<a href="/options">Talk options</a>
+      {{if eq .User.Role "organizer"}}<a href="/organizer/accounts">Accounts</a>{{end}}
+      <form action="/logout" method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="text-button" type="submit">Sign out</button></form>
+      {{else}}<a class="button small" href="/login">Sign in</a>{{end}}
+    </nav>
+  </header>
+  <main id="content" tabindex="-1">
+    {{if .Error}}<div class="notice error" role="alert">{{.Error}}</div>{{end}}
+    {{if eq .Page "calendar"}}{{template "calendar" .}}
+    {{else if eq .Page "login"}}{{template "login" .}}
+    {{else if eq .Page "list"}}{{template "list" .}}
+    {{else if eq .Page "options"}}{{template "options" .}}
+    {{else if eq .Page "edit-option"}}{{template "edit-option" .}}
+    {{else if eq .Page "detail"}}{{template "detail" .}}
+    {{else if eq .Page "edit"}}{{template "edit" .}}
+    {{else if eq .Page "accounts"}}{{template "accounts" .}}
+    {{else if eq .Page "attendees"}}{{template "attendees" .}}{{end}}
+  </main>
+  <footer>One campus. Many conversations. <span>All calendar times: {{.Zone}}</span></footer>
+</body>
+</html>{{end}}
+
+{{define "calendar"}}
+<section aria-labelledby="calendar-title">
+  <div class="page-heading"><div><p class="eyebrow">Discover &amp; connect</p><h1 id="calendar-title">The campus conversation</h1><p>Explore university talks, meet new ideas, and make room for curiosity.</p></div>
+    {{if .User}}<a class="button" href="/options">Explore talk options</a>{{else}}<a class="button" href="/login">Sign in to take part</a>{{end}}
+  </div>
+  <div class="calendar-panel">
+    <div class="calendar-toolbar"><h2>{{.MonthLabel}}</h2><div class="calendar-actions">
+      <a class="button secondary small" href="/?month={{.Previous}}" hx-get="/?month={{.Previous}}" hx-target="#content" hx-push-url="true" aria-label="Previous month">Previous</a>
+      <a class="button secondary small" href="/" hx-get="/" hx-target="#content" hx-push-url="true">Today</a>
+      <a class="button secondary small" href="/?month={{.Next}}" hx-get="/?month={{.Next}}" hx-target="#content" hx-push-url="true" aria-label="Next month">Next</a>
+    </div></div>
+    <p class="timezone">Times shown in {{.Zone}} <span class="muted">/ Scheduling is Monday-Friday only</span></p>
+    <div class="weekdays" aria-hidden="true"><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span><span>Sun</span></div>
+    <div class="calendar-grid">
+    {{range .Days}}<div class="day {{if not .InMonth}}outside{{end}} {{if .Today}}today{{end}} {{if .Weekend}}weekend{{end}} {{if not .Talks}}empty{{end}}">
+      <time class="day-number" datetime="{{.Date}}"><span class="desktop-date">{{.Number}}</span><span class="mobile-date">{{.Date}}</span>{{if .Today}}<span class="today-label">Today</span>{{end}}</time>
+      {{if .Weekend}}<span class="weekend-label">No scheduling</span>{{end}}
+      {{range .Talks}}<a class="event {{if eq .Status "canceled"}}canceled{{end}}" href="/talks/{{.ID}}">
+        <span class="event-time">{{clock .Start}}{{if eq .Status "canceled"}} / Canceled{{end}}</span><strong>{{.Title}}</strong><span>{{.Location}}</span><span>{{.Count}} attending</span>
+      </a>{{end}}
+      {{if and .Today (not .Talks)}}<span class="empty-day">No talks today</span>{{end}}
+    </div>{{end}}
+    </div>
+  </div>
+  <div class="calendar-foot"><p>Looking for your next conversation?</p><a href="/talks">See all upcoming talks &rarr;</a></div>
+  <p id="calendar-error" class="notice error" role="alert" hidden></p>
+</section>{{end}}
+
+{{define "talk-cards"}}
+<div class="talk-list">{{range .Talks}}
+  <article class="talk-card"><div><span class="badge {{.Status}}">{{.Status}}</span><h2><a href="/talks/{{.ID}}">{{.Title}}</a></h2><p>{{.Speaker}}{{if .Affiliation}} / {{.Affiliation}}{{end}}</p>
+    {{if .Start}}<p class="meta">{{when .Start}} &middot; {{.Location}}</p>{{else}}<p class="meta">Not yet scheduled</p>{{end}}
+  </div><div class="attendance-summary"><strong>{{.Count}}</strong><span>attending</span>{{if .Going}}<span class="badge">You're on the list</span>{{end}}</div></article>
+{{else}}<div class="empty-state"><h2>No talks here yet</h2><p>Check back soon for the next campus conversation.</p></div>{{end}}</div>
+{{end}}
+
+{{define "list"}}<div class="page-heading"><div><p class="eyebrow">Campus talks</p><h1>{{.Title}}</h1><p>Times shown in {{.Zone}}. Canceled talks are clearly labeled.</p></div><a class="button secondary" href="/">View calendar</a></div>{{template "talk-cards" .}}{{end}}
+
+{{define "options"}}
+<div class="page-heading"><div><p class="eyebrow">Ideas for university talks</p><h1>Talk options</h1><p>Explore titles and descriptions shared by speakers and organizers.</p></div></div>
+<p class="hint">This list is informational. Options do not assign a speaker or schedule a talk.</p>
+<div class="talk-list">{{range .Options}}<article class="talk-card option-card"><div><h2>{{.Title}}</h2><p class="abstract">{{.Description}}</p></div>
+  {{if or (eq .OwnerID $.User.ID) (eq $.User.Role "organizer")}}<a class="button secondary small" href="/options/{{.ID}}/edit">Edit option</a>{{end}}
+</article>{{else}}<div class="empty-state"><h2>No talk options yet</h2><p>Available talks will appear here.</p></div>{{end}}</div>
+{{end}}
+
+{{define "edit-option"}}
+<section class="form-panel"><p class="eyebrow">Available talk ideas</p><h1>{{if .Option.ID}}Edit talk option{{else}}Add talk option{{end}}</h1><p>Share a title and description. Options are informational, not scheduled events.</p>
+<form action="{{if .Option.ID}}/options/{{.Option.ID}}/edit{{else}}/options{{end}}" method="post">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="title">Title</label><input id="title" name="title" maxlength="200" value="{{index .Form "title"}}" required aria-describedby="title-error"><span class="field-error" id="title-error">{{index .Fields "title"}}</span>
+  <label for="description">Description</label><textarea id="description" name="description" rows="7" maxlength="10000" required aria-describedby="description-error">{{index .Form "description"}}</textarea><span class="field-error" id="description-error">{{index .Fields "description"}}</span>
+  <div class="actions"><button class="button" type="submit">{{if .Option.ID}}Save changes{{else}}Add option{{end}}</button><a href="/options">Back to talk options</a></div>
+</form></section>{{end}}
+
+{{define "login"}}
+<section class="form-panel narrow"><p class="eyebrow">Welcome back</p><h1>Sign in</h1><p>Explore talk options and join the conversation.</p>
+<form action="/login" method="post">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="email">Email</label><input id="email" name="email" type="email" autocomplete="username" maxlength="254" value="{{index .Form "email"}}" required>
+  <label for="password">Password</label><input id="password" name="password" type="password" autocomplete="current-password" required>
+  <button class="button" type="submit">Sign in</button>
+</form><p class="hint">Accounts are for speakers and organizers. Students can browse the public calendar without signing in. Contact an organizer for access or a password reset.</p>
+</section>{{end}}
+
+{{define "edit"}}
+<section class="form-panel"><p class="eyebrow">Scheduled talk details</p><h1>Edit talk</h1><p>Update the title, description, and speaker information.</p>
+<form action="/talks/{{.Talk.ID}}/edit" method="post">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="title">Talk title</label><input id="title" name="title" value="{{index .Form "title"}}" maxlength="200" required aria-describedby="title-error"><span class="field-error" id="title-error">{{index .Fields "title"}}</span>
+  <label for="abstract">Description</label><textarea id="abstract" name="abstract" rows="7" maxlength="10000" required aria-describedby="abstract-error">{{index .Form "abstract"}}</textarea><span class="field-error" id="abstract-error">{{index .Fields "abstract"}}</span>
+  <div class="form-row"><div><label for="speaker">Speaker name</label><input id="speaker" name="speaker" value="{{index .Form "speaker"}}" maxlength="120" required aria-describedby="speaker-error"><span class="field-error" id="speaker-error">{{index .Fields "speaker"}}</span></div>
+  <div><label for="affiliation">Affiliation <span class="muted">(optional)</span></label><input id="affiliation" name="affiliation" value="{{index .Form "affiliation"}}" maxlength="200" aria-describedby="affiliation-error"><span class="field-error" id="affiliation-error">{{index .Fields "affiliation"}}</span></div></div>
+  <div class="actions"><button class="button" type="submit">Save changes</button><a href="/talks/{{.Talk.ID}}">Back to talk</a></div>
+</form></section>{{end}}
+
+{{define "detail"}}
+<div class="detail-grid"><article class="detail-content"><p class="eyebrow">University talk</p><span class="badge {{.Talk.Status}}">{{.Talk.Status}}</span><h1>{{.Talk.Title}}</h1>
+<p class="speaker">{{.Talk.Speaker}}{{if .Talk.Affiliation}} <span class="muted">/ {{.Talk.Affiliation}}</span>{{end}}</p>
+{{if eq .Talk.Status "canceled"}}<div class="notice error">This talk has been canceled. Existing RSVPs are retained, but no new RSVPs are accepted.</div>{{end}}
+<h2>About this talk</h2><p class="abstract">{{.Talk.Abstract}}</p>
+{{if .Editable}}<a class="button secondary" href="/talks/{{.Talk.ID}}/edit">Edit talk</a>{{end}}
+</article>
+<aside class="detail-sidebar">
+  <section class="info-panel"><h2>The details</h2>{{if .Talk.Start}}<dl><dt>Starts</dt><dd>{{when .Talk.Start}}</dd><dt>Ends</dt><dd>{{when .Talk.End}}</dd><dt>Location</dt><dd>{{.Talk.Location}}</dd></dl><p class="hint">University timezone: {{.Zone}}</p>{{else}}    <p>No schedule is available.</p>{{end}}
+  <p class="count"><strong>{{.Talk.Count}}</strong> attending</p>
+  <p class="hint">RSVPs record speakers and organizers only, not student attendance.</p>
+  {{if .Talk.Going}}<p class="notice">You're on the attendee list.{{if eq .Talk.Status "canceled"}} The talk is canceled.{{end}}</p>
+    <form action="/talks/{{.Talk.ID}}/rsvp" method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="withdraw"><button class="button secondary" type="submit">Cancel my RSVP</button></form>
+  {{else if .CanRSVP}}<form action="/talks/{{.Talk.ID}}/rsvp" method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="action" value="join"><button class="button" type="submit">I'll be there</button></form>
+  {{else if not .User}}{{if eq .Talk.Status "scheduled"}}<a class="button" href="/login">Sign in to RSVP</a>{{end}}
+  {{else if eq .Talk.Status "scheduled"}}<p class="hint">RSVPs close when the talk starts.</p>{{end}}
+  <p class="hint">Attendee names are visible only to organizers.</p>
+  {{if and .User (eq .User.Role "organizer")}}<a href="/organizer/talks/{{.Talk.ID}}/attendees">View attendee list</a>{{end}}
+  </section>
+  {{if and .User (eq .User.Role "organizer")}}
+  {{if eq .Talk.Status "scheduled"}}<section class="info-panel"><h2>Reschedule talk</h2><p class="hint">Enter local times in {{.Zone}}. Talks must take place entirely Monday-Friday; Saturdays and Sundays are unavailable. Rescheduling preserves RSVPs.</p>
+    <form action="/talks/{{.Talk.ID}}/schedule" method="post"><input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label for="start">Start</label><input id="start" name="start" type="datetime-local" value="{{if .Form}}{{index .Form "start"}}{{else}}{{local .Talk.Start}}{{end}}" required aria-describedby="start-error"><span class="field-error" id="start-error">{{index .Fields "start"}}</span>
+    <label for="end">End</label><input id="end" name="end" type="datetime-local" value="{{if .Form}}{{index .Form "end"}}{{else}}{{local .Talk.End}}{{end}}" required aria-describedby="end-error"><span class="field-error" id="end-error">{{index .Fields "end"}}</span>
+    <label for="location">Location</label><input id="location" name="location" maxlength="200" value="{{if .Form}}{{index .Form "location"}}{{else}}{{.Talk.Location}}{{end}}" required aria-describedby="location-error"><span class="field-error" id="location-error">{{index .Fields "location"}}</span>
+    <button class="button" type="submit">Save schedule</button></form>
+  </section>{{end}}
+  {{if eq .Talk.Status "scheduled"}}<section class="info-panel"><h2>Cancel talk</h2><p class="hint">The talk stays on the calendar with a canceled label.</p><form action="/talks/{{.Talk.ID}}/status" method="post"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="status" value="canceled"><button class="button danger" type="submit">Cancel this talk</button></form></section>{{end}}
+  {{end}}
+</aside></div>{{end}}
+
+{{define "accounts"}}
+<section class="form-panel"><p class="eyebrow">Organizer workspace</p><h1>Create an account</h1><p>Invite a speaker or another organizer. Students browse publicly without accounts.</p>
+{{if .Status}}<div class="notice" role="status">{{.Status}}</div>{{end}}
+<form action="/organizer/accounts" method="post"><input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="name">Display name</label><input id="name" name="name" maxlength="120" value="{{index .Form "name"}}" required aria-describedby="name-error"><span class="field-error" id="name-error">{{index .Fields "name"}}</span>
+  <label for="email">Email</label><input id="email" name="email" type="email" maxlength="254" value="{{index .Form "email"}}" required aria-describedby="email-error"><span class="field-error" id="email-error">{{index .Fields "email"}}</span>
+  <label for="password">Initial password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="12" required aria-describedby="password-error"><span class="hint">Use 12-72 bytes. Share securely with the account holder.</span><span class="field-error" id="password-error">{{index .Fields "password"}}</span>
+  <label for="role">Role</label><select id="role" name="role" aria-describedby="role-error"><option value="speaker">Speaker</option><option value="organizer" {{if eq (index .Form "role") "organizer"}}selected{{end}}>Organizer</option></select><span class="field-error" id="role-error">{{index .Fields "role"}}</span>
+  <button class="button" type="submit">Create account</button>
+</form></section>{{end}}
+
+{{define "attendees"}}
+<div class="page-heading"><div><p class="eyebrow">Organizer-only information</p><h1>Attendees</h1><p>{{.Talk.Title}} {{if eq .Talk.Status "canceled"}}/ Canceled{{end}}</p></div><a class="button secondary" href="/talks/{{.Talk.ID}}">Back to talk</a></div>
+<div class="info-panel table-wrap"><table><caption>{{len .Users}} speaker/organizer RSVP(s). Student attendance is not recorded. Names and emails are private.</caption><thead><tr><th scope="col">Name</th><th scope="col">Email</th></tr></thead><tbody>{{range .Users}}<tr><td>{{.Name}}</td><td>{{.Email}}</td></tr>{{else}}<tr><td colspan="2">No RSVPs yet.</td></tr>{{end}}</tbody></table></div>
+{{end}}
