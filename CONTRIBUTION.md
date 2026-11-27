@@ -78,6 +78,21 @@ Database names must end in `_test`. Tests create and clean up isolated schemas;
 the test user needs schema-creation permissions. Never use a production database.
 If `academic_test` already exists, reuse it rather than running `createdb` again.
 
+Browser UI tests (`internal/app/ui_test.go`) drive real headless Chromium via
+Playwright and require a one-time install of its driver and browser binary:
+
+```sh
+go run github.com/mxschmitt/playwright-go/cmd/playwright install chromium
+```
+
+On Debian/Ubuntu, append `--with-deps` to also install Chromium's OS-level shared
+libraries via `apt-get` (needs root and network access). `--with-deps` only
+supports apt-based systems; on other distributions (Fedora, openSUSE, Arch, …),
+run the plain `install chromium` command above and install any missing shared
+libraries yourself using your distribution's package manager if Chromium fails
+to launch. Without this step, the browser tests skip automatically (same as
+`TEST_DATABASE_URL`-gated tests) rather than failing.
+
 For Docker changes, also run:
 
 ```sh

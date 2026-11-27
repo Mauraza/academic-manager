@@ -439,6 +439,74 @@ func TestHTTPWorkflowPrivacyAndSessions(t *testing.T) {
 	admin.request("GET", "/organizer/accounts", nil, 303)
 }
 
+func TestLoginRateLimiting(t *testing.T) {
+	s := testStore(t)
+	user := createTestUser(t, s, "Limited", "speaker")
+	other := createTestUser(t, s, "OtherLimited", "speaker")
+	config := Config{Location: time.UTC, Secret: []byte("a-test-only-secret-at-least-32-bytes")}
+	application, err := New(config, s, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(application.Handler())
+	defer server.Close()
+
+	blocked := func(c testClient, email string) {
+		t.Helper()
+		base, err := url.Parse(server.URL)
+		if err != nil {
+			t.Fatal(err)
+		}
+		values := url.Values{"email": {email}, "password": {testPassword}}
+		for _, cookie := range c.client.Jar.Cookies(base) {
+			if cookie.Name == "academic-csrf" {
+				values.Set("csrf", cookie.Value)
+			}
+		}
+		req, err := http.NewRequest(http.MethodPost, server.URL+"/login", strings.NewReader(values.Encode()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := c.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if resp.StatusCode != http.StatusTooManyRequests {
+			t.Fatalf("status %d, want 429: %s", resp.StatusCode, body)
+		}
+		if resp.Header.Get("Retry-After") != "900" {
+			t.Fatalf("missing Retry-After header: %q", resp.Header.Get("Retry-After"))
+		}
+		if !strings.Contains(string(body), "Too many sign-in attempts") {
+			t.Fatalf("unexpected body: %s", body)
+		}
+	}
+
+	client := newTestClient(t, server.URL)
+	client.request("GET", "/login", nil, http.StatusOK)
+	// Attempt 1: the limiter must not block a legitimate first login.
+	client.post("/login", url.Values{"email": {user.Email}, "password": {testPassword}}, http.StatusSeeOther)
+	// Attempts 2-10: wrong-password logins still consume the same per-IP budget.
+	for i := 0; i < 9; i++ {
+		client.post("/login", url.Values{"email": {user.Email}, "password": {"wrong-password"}}, http.StatusUnauthorized)
+	}
+	// Attempt 11 is blocked even with the correct password: the limiter runs before credential checks.
+	blocked(client, user.Email)
+	client.request("GET", "/login", nil, http.StatusOK)
+
+	// The limiter keys on IP, not account: an unrelated account sharing the same
+	// process/IP is blocked by the first client's exhausted budget.
+	shared := newTestClient(t, server.URL)
+	shared.request("GET", "/login", nil, http.StatusOK)
+	blocked(shared, other.Email)
+}
+
 func TestDatabaseUnavailableResponses(t *testing.T) {
 	s := testStore(t)
 	application, err := New(Config{Location: time.UTC, Secret: []byte("a-test-only-secret-at-least-32-bytes")},
